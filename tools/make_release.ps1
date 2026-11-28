@@ -78,10 +78,10 @@ if (-not $stageFull.StartsWith($outFull, [StringComparison]::OrdinalIgnoreCase) 
 }
 
 if (Test-Path -LiteralPath $stage) {
-  Remove-Item -LiteralPath $stage -Recurse -Force
+  Remove-Item -LiteralPath $stage -Recurse
 }
 if (Test-Path -LiteralPath $zip) {
-  Remove-Item -LiteralPath $zip -Force
+  Remove-Item -LiteralPath $zip
 }
 New-Item -ItemType Directory -Path $stage -Force | Out-Null
 
@@ -118,7 +118,7 @@ if (Test-Path -LiteralPath $mods) {
 $stageMods = Join-Path $stage 'mods'
 if (Test-Path -LiteralPath $stageMods) {
   Get-ChildItem -LiteralPath $stageMods -Recurse -File -Filter 'state.toml*' |
-    ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force }
+    ForEach-Object { Remove-Item -LiteralPath $_.FullName }
 }
 # Never publish an unattended diagnostic build.
 $cache = Join-Path $build 'CMakeCache.txt'
@@ -137,7 +137,7 @@ if (Select-String -LiteralPath $cache -Pattern '^SNESRECOMP_ENABLE_TRACE:[^=]+=O
 # Instead: stage the SDL backend, then walk the actual PE import graph and pull
 # in the full transitive closure of non-OS dependencies. Anything unresolvable
 # fails the release rather than shipping.
-. (Join-Path $root 'snesrecomp\tools\release\RuntimeDllClosure.ps1')
+. (Join-Path $root 'snesrecomp\tools\release\RuntimeRelease.ps1')
 
 $sdlDll = "$SdlBackend.dll"
 $sdlSource = Join-Path $build $sdlDll
@@ -157,76 +157,7 @@ if ($stagedDlls.Count -gt 0) {
 # must resolve inside the package, and every staged PE must be x64.
 Assert-RuntimeDllClosure -StageDir $stage | Out-Null
 
-Add-Type -AssemblyName System.IO.Compression
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-
-# ZIP entry names always use '/', regardless of the host OS. Compress-Archive
-# preserves Windows backslashes, which POSIX extractors may treat as literal
-# filename characters instead of directory separators. That is what stopped
-# Linux/Steam Deck extractors from creating the nested assets/ and
-# mods/packages/ hierarchies, so a Windows build running under Proton could not
-# discover its bundled launcher assets or mod catalog.
-$stagePrefix = $stageFull.TrimEnd('\') + '\'
-$files = @(Get-ChildItem -LiteralPath $stage -File -Recurse |
-  Sort-Object FullName)
-# Defense in depth: build/assets and build/mods can contain local files.
-# Reject owner caches even when accidentally nested in either copied tree.
-foreach ($file in $files) {
-  $relative = $file.FullName.Substring($stagePrefix.Length).Replace('\', '/')
-  if ($relative -match '(?i)(^|/)arwing64_cache(/|$)|(^|/)sfx_[^/]*\.wav$|\.(z64|v64|n64|sfc|smc|rom|pcm|adpcm)$') {
-    throw "Owner ROM or extracted asset in release stage: $relative"
-  }
-  $stream = [IO.File]::OpenRead($file.FullName)
-  try {
-    $magic = New-Object byte[] 8
-    if ($stream.Read($magic, 0, 8) -eq 8 -and
-        [Text.Encoding]::ASCII.GetString($magic) -eq 'N64MESHB') {
-      throw "Extracted host mesh in release stage: $relative"
-    }
-  } finally { $stream.Dispose() }
-}
-$archive = [IO.Compression.ZipFile]::Open(
-  $zipFull, [IO.Compression.ZipArchiveMode]::Create)
-try {
-  foreach ($file in $files) {
-    $fileFull = [IO.Path]::GetFullPath($file.FullName)
-    if (-not $fileFull.StartsWith(
-        $stagePrefix, [StringComparison]::OrdinalIgnoreCase)) {
-      throw "Refusing to archive a file outside the release stage: $fileFull"
-    }
-    $entryName = $fileFull.Substring($stagePrefix.Length).Replace('\', '/')
-    if ($entryName.StartsWith('/') -or
-        $entryName -match '(^|/)\.\.(/|$)') {
-      throw "Unsafe ZIP entry name: $entryName"
-    }
-    [IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
-      $archive, $fileFull, $entryName,
-      [IO.Compression.CompressionLevel]::Optimal) | Out-Null
-  }
-} finally {
-  $archive.Dispose()
-}
-
-# Read the archive back and reject non-portable entry names outright, so a
-# regression in the writer cannot ship a zip that only extracts on Windows.
-$archive = [IO.Compression.ZipFile]::OpenRead($zipFull)
-try {
-  $badEntries = @($archive.Entries | Where-Object {
-    $_.FullName.Contains('\') -or
-    $_.FullName.StartsWith('/') -or
-    $_.FullName -match '(^|/)\.\.(/|$)'
-  })
-  if ($badEntries.Count -ne 0) {
-    throw "ZIP contains non-portable entry names: $(
-      ($badEntries | ForEach-Object FullName) -join ', ')"
-  }
-  if ($archive.Entries.Count -ne $files.Count) {
-    throw "ZIP entry count mismatch: expected $($files.Count), got $(
-      $archive.Entries.Count)"
-  }
-} finally {
-  $archive.Dispose()
-}
+New-RuntimeReleaseArchive -StageDir $stage -ArchivePath $zip
 
 Write-Host "--- $stageName ---"
 Get-ChildItem -LiteralPath $stage | Select-Object Name, Length | Out-Host
