@@ -694,7 +694,7 @@ static void service_irq(void) {
   g_snes->inIrq = false;
 }
 
-void StarFoxRunFrame(void) {
+static void starfox_run_guest_frame(void) {
   arwing64_picture_pre_frame();
 
   if (!s_started) {
@@ -749,6 +749,15 @@ void StarFoxRunFrame(void) {
             (unsigned long long)g_cpu.master_cycles);
 #endif
   counter_global_frames++;
+}
+
+void StarFoxRunFrame(void) {
+  /* RtlRunFrame has already installed this simulation's transformed inputs.
+   * Keep the hooks inside the title frame so speculative frames run them too. */
+  uint32 inputs = RtlGetPadState(0) | ((uint32)RtlGetPadState(1) << 12);
+  StarFoxEnhancedPreFrame(inputs);
+  starfox_run_guest_frame();
+  StarFoxEnhancedPostFrame(inputs);
 }
 
 void StarFoxDrawPpuFrame(void) {

@@ -5,7 +5,7 @@
 #include "starfox_mods.h"
 #include "starfox_spc_player.h"
 #include "snes/ppu.h"
-#include "snes/ppu_widescreen.h"
+#include "widescreen.h"
 #include "snesrecomp_rom_identity.h"
 #include <math.h>
 extern const RtlGameInfo kStarFoxGameInfo;
