@@ -1,3 +1,4 @@
+#include "starfox_settings.h"
 #include "starfox_rtl.h"
 
 #include <stdio.h>
@@ -301,7 +302,7 @@ static bool crosshair_tint555(uint8_t color, uint8_t *r, uint8_t *g,
 
 static bool starfox_apply_crosshair_tint(uint16_t saved[16]) {
   uint8_t tint_r, tint_g, tint_b;
-  if (!crosshair_tint555(g_config.crosshair_color, &tint_r, &tint_g, &tint_b))
+  if (!crosshair_tint555(g_starfox_settings.crosshair_color, &tint_r, &tint_g, &tint_b))
     return false;
 
   uint16_t *palette = &g_ppu->cgram[kCrosshairObjPaletteFirst];
@@ -324,7 +325,7 @@ static bool starfox_apply_crosshair_tint(uint16_t saved[16]) {
 
 static bool starfox_crosshair_tint_active(void) {
   uint8_t r, g, b;
-  return crosshair_tint555(g_config.crosshair_color, &r, &g, &b);
+  return crosshair_tint555(g_starfox_settings.crosshair_color, &r, &g, &b);
 }
 
 static void starfox_apply_superfx_crosshair_tint(void) {
@@ -415,7 +416,7 @@ static bool starfox_gameplay_like_active(void) {
 }
 
 static void starfox_apply_god_mode_state(void) {
-  if (!g_config.god_mode || !starfox_gameplay_like_active())
+  if (!g_starfox_settings.god_mode || !starfox_gameplay_like_active())
     return;
 
   g_ram[kRamPShipFlags3] |= kPShipNoCollisions;
@@ -497,7 +498,7 @@ void StarFoxEnhancedPreFrame(uint32 inputs) {
   s_last_player_inputs = current;
   starfox_apply_superfx_crosshair_tint();
 
-  if (!g_config.god_mode) {
+  if (!g_starfox_settings.god_mode) {
     starfox_clear_god_nuke_state();
     return;
   }
@@ -510,7 +511,7 @@ void StarFoxEnhancedPreFrame(uint32 inputs) {
    * observing only this frame silently missed normal retail bomb launches. */
   s_bomb_spawn_wait = kBombSpawnFrameLimit;
   s_god_nuke_request =
-      g_config.god_nuke && (current & kRunnerInputR) != 0;
+      g_starfox_settings.god_nuke && (current & kRunnerInputR) != 0;
   s_nukes_before_count = 0;
   if (!starfox_collect_active_nukes(
           s_nukes_before, sizeof(s_nukes_before) / sizeof(s_nukes_before[0]),
@@ -521,11 +522,11 @@ void StarFoxEnhancedPreFrame(uint32 inputs) {
 }
 
 void StarFoxEnhancedPostFrame(uint32 inputs) {
-  StarFoxEnhancedLatchSourceFrame();
+  if (PpuPixelsRequested()) StarFoxEnhancedLatchSourceFrame();
   arwing64_post_frame();
   (void)inputs;
   starfox_restore_superfx_crosshair_tint();
-  if (!g_config.god_mode) {
+  if (!g_starfox_settings.god_mode) {
     starfox_clear_god_nuke_state();
     return;
   }
@@ -693,7 +694,7 @@ static void service_irq(void) {
   g_snes->inIrq = false;
 }
 
-void StarFoxRunFrame(void) {
+static void starfox_run_guest_frame(void) {
   arwing64_picture_pre_frame();
 
   if (!s_started) {
@@ -750,8 +751,17 @@ void StarFoxRunFrame(void) {
   counter_global_frames++;
 }
 
+void StarFoxRunFrame(void) {
+  /* RtlRunFrame has already installed this simulation's transformed inputs.
+   * Keep the hooks inside the title frame so speculative frames run them too. */
+  uint32 inputs = RtlGetPadState(0) | ((uint32)RtlGetPadState(1) << 12);
+  StarFoxEnhancedPreFrame(inputs);
+  starfox_run_guest_frame();
+  StarFoxEnhancedPostFrame(inputs);
+}
+
 void StarFoxDrawPpuFrame(void) {
-  arwing64_picture_begin_draw();
+  if (PpuPixelsRequested()) arwing64_picture_begin_draw();
   SimpleHdma hdma[8];
   uint16_t saved_crosshair_palette[16];
   const bool restore_crosshair_palette =
@@ -763,7 +773,7 @@ void StarFoxDrawPpuFrame(void) {
   PpuSetWsHudOamShiftRange(g_ppu, 0, 0);
   PpuSetWsHudOamShiftRange2(g_ppu, 0, 0);
   PpuSetWidescreenLayerAnchorBand(g_ppu, 0, 0, 0, 0, 0);
-  PpuSetMode2LayerCapture(g_ppu, g_config.enhanced_renderer ? 0 : -1);
+  PpuSetMode2LayerCapture(g_ppu, g_starfox_settings.enhanced_renderer ? 0 : -1);
   PpuSetWidescreenLineEnhancer(g_ppu, NULL, NULL);
   dma_startDma(g_dma, g_snesrecomp_last_hdmaen, true);
   for (int ch = 0; ch < 8; ch++)
@@ -772,7 +782,7 @@ void StarFoxDrawPpuFrame(void) {
   for (int line = 0; line <= 224; line++) {
     for (int ch = 0; ch < 8; ch++)
       SimpleHdma_DoLine(&hdma[ch]);
-    if (g_config.enhanced_renderer || arwing64_active())
+    if (PpuPixelsRequested() && (g_starfox_settings.enhanced_renderer || arwing64_active()))
       StarFoxPresentationCaptureLine(line);
     ppu_runLine(g_ppu, line);
   }

@@ -71,10 +71,10 @@ class SeamDocumentTests(unittest.TestCase):
         self.assertNotIn("guarded_patch_apply", src)
 
     def test_config_surface(self):
-        cfg = read_text(os.path.join(ROOT, "src", "config.c"))
+        cfg = read_text(os.path.join(ROOT, "src", "starfox_settings.c"))
         for key in ["Arwing64", "Arwing64Rom", "Arwing64Supersample", "Arwing64Sfx"]:
             self.assertIn('"%s"' % key, cfg)
-        hdr = read_text(os.path.join(ROOT, "src", "config.h"))
+        hdr = read_text(os.path.join(ROOT, "src", "starfox_settings.h"))
         self.assertIn("arwing64_rom_path[1024]", hdr)
 
 

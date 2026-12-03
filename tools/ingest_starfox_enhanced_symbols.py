@@ -136,7 +136,10 @@ def emit_per_bank(
                 f"{new_section}"
             )
 
-        if dry_run:
+        if dry_run == "check":
+            if new_content != existing:
+                raise SystemExit(f"{cfg_path}: symbol facts are stale; run the ingest tool explicitly and commit the result")
+        elif dry_run:
             print(
                 f"[dry-run] {cfg_path}: {len(filtered)} symbols "
                 f"({len(by_bank[bank]) - len(filtered)} suppressed)"
@@ -167,6 +170,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Default symbol search target when --symbols is omitted.",
     )
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--check", action="store_true", help="Check committed facts without rewriting them")
     parser.add_argument("--allow-missing", action="store_true")
     return parser
 
@@ -197,7 +201,7 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError:
         pass
 
-    summary = emit_per_bank(entries, output_dir, source_path, args.dry_run)
+    summary = emit_per_bank(entries, output_dir, source_path, "check" if args.check else args.dry_run)
     print(
         f"ingested {summary['symbols']} ROM symbols across {summary['banks']} banks "
         f"({summary['suppressed']} suppressed by hand-authored declarations)",

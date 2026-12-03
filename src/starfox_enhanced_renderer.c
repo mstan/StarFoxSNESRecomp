@@ -1,3 +1,4 @@
+#include "starfox_settings.h"
 #include "starfox_enhanced_renderer.h"
 #include "starfox_presentation.h"
 
@@ -922,7 +923,7 @@ void StarFoxEnhancedLatchSourceFrame(void) {
   starfox_enhanced_register_debug_commands();
   memset(&snapshot, 0, sizeof(snapshot));
 
-  if ((!g_config.enhanced_renderer && !arwing64_wants_enhanced_frame()) ||
+  if ((!g_starfox_settings.enhanced_renderer && !arwing64_wants_enhanced_frame()) ||
       !native_shape_overlay_enabled() || !cart ||
       !cart->rom || !cart->romSize)
     goto done;
@@ -1782,7 +1783,8 @@ RtlEnhancedRenderResult
 StarFoxEnhancedRenderFrame(RtlEnhancedRendererFrame *frame) {
   if (!frame)
     return kRtlEnhancedRender_NotHandled;
-  if (!g_config.enhanced_renderer) {
+  if (!g_starfox_settings.enhanced_renderer) {
+    if (!arwing64_active()) return kRtlEnhancedRender_NotHandled;
     if (!frame->default_renderer_done)
       return kRtlEnhancedRender_NotHandled;
     if (arwing64_active()) {
@@ -1797,12 +1799,10 @@ StarFoxEnhancedRenderFrame(RtlEnhancedRendererFrame *frame) {
     maybe_dump_frame(frame);
     return kRtlEnhancedRender_Handled;
   }
-  if (frame->default_renderer_done)
-    return kRtlEnhancedRender_Handled;
 
   // Run the existing stock scanout once. It supplies the faithful menu image
   // and captures this frame's visible registers, palette, fade and blanking.
-  StarFoxDrawPpuFrame();
+  if (!frame->default_renderer_done) StarFoxDrawPpuFrame();
   StarFoxPresentationRememberStock();
   clear_frame(frame->pixels, frame->pitch, frame->width, frame->height);
   g_arwing_drawn_native = 0;
