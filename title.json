@@ -1,0 +1,20 @@
+{
+  "executable": "StarFoxSNESRecomp",
+  "name": "Star Fox",
+  "players": 1,
+  "identity": "rom_identity.txt",
+  "mods": "NONE",
+  "widescreen": true,
+  "netplay": false,
+  "forbid": [
+    "arwing64_cache/**",
+    "**/arwing64_cache/**",
+    "sfx_*.wav",
+    "**/sfx_*.wav",
+    "*.adpcm",
+    "**/*.adpcm"
+  ],
+  "forbid_magic": {
+    "4e36344d45534842": "extracted Arwing mesh"
+  }
+}

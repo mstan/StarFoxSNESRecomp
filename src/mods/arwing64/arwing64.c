@@ -1,3 +1,4 @@
+#include "starfox_settings.h"
 #include "arwing64.h"
 
 #include "arwing64_audio.h"
@@ -239,7 +240,7 @@ static int build_mesh_from_rom(const char *rom_path) {
     sf64_rom_free(&rom); free(rom_bytes);
     set_status(kArwing64_CacheInvalid, "cannot locate mesh cache"); return 0;
   }
-  if (g_config.arwing64_sfx) {
+  if (g_starfox_settings.arwing64_sfx) {
     char dir[512], manifest[600];
     if (!have_cache_dir || !snesrecomp_exe_dir_path("arwing64_cache", dir, sizeof(dir))) {
       sf64_rom_free(&rom); free(rom_bytes);
@@ -341,15 +342,15 @@ void arwing64_refresh(void) {
     reset_overrides();
     overrides_initialised = 1;
   }
-  const int enabled = g_config.arwing64_enabled ? 1 : 0;
-  if (strcmp(g_rt.configured_rom, g_config.arwing64_rom_path) ||
-      g_rt.configured_sfx != (g_config.arwing64_sfx ? 1 : 0)) {
+  const int enabled = g_starfox_settings.arwing64_enabled ? 1 : 0;
+  if (strcmp(g_rt.configured_rom, g_starfox_settings.arwing64_rom_path) ||
+      g_rt.configured_sfx != (g_starfox_settings.arwing64_sfx ? 1 : 0)) {
     arwing64_audio_refresh(NULL, 0);
     arwing64_picture_reset();
     host_mesh_free(g_rt.mesh); g_rt.mesh = NULL;
     g_rt.stats.cache_path[0] = 0;
-    snprintf(g_rt.configured_rom, sizeof(g_rt.configured_rom), "%s", g_config.arwing64_rom_path);
-    g_rt.configured_sfx = g_config.arwing64_sfx ? 1 : 0;
+    snprintf(g_rt.configured_rom, sizeof(g_rt.configured_rom), "%s", g_starfox_settings.arwing64_rom_path);
+    g_rt.configured_sfx = g_starfox_settings.arwing64_sfx ? 1 : 0;
   }
   if (!enabled) {
     arwing64_audio_refresh(NULL, 0);
@@ -366,11 +367,11 @@ void arwing64_refresh(void) {
     /* Cache/ROM failures stay failed until an explicit refresh or toggle.
      * Do not rehash a bad 12 MiB ROM on every presentation frame. */
     g_rt.refreshed_for_enabled = 1;
-    if (!g_config.arwing64_rom_path[0]) {
+    if (!g_starfox_settings.arwing64_rom_path[0]) {
       set_status(kArwing64_NoRom, "set Arwing64Rom in config.ini or pick the ROM in the launcher");
       return;
     }
-    if (!build_mesh_from_rom(g_config.arwing64_rom_path)) return;
+    if (!build_mesh_from_rom(g_starfox_settings.arwing64_rom_path)) return;
   }
   if (!verify_guest_rom()) { arwing64_audio_refresh(NULL, 0); return; }
   set_status(kArwing64_Active, NULL);
@@ -386,7 +387,7 @@ void arwing64_refresh(void) {
       char *cut = !slash ? bslash : !bslash ? slash : slash > bslash ? slash : bslash;
       if (cut) *cut = 0;
     }
-    if (!arwing64_audio_refresh(dir, g_config.arwing64_sfx ? 1 : 0)) {
+    if (!arwing64_audio_refresh(dir, g_starfox_settings.arwing64_sfx ? 1 : 0)) {
       arwing64_picture_reset();
       set_status(kArwing64_CacheInvalid, "cannot activate complete SF64 audio set");
     }
@@ -394,16 +395,16 @@ void arwing64_refresh(void) {
 }
 
 int arwing64_active(void) {
-  if (strcmp(g_rt.configured_rom, g_config.arwing64_rom_path) ||
-      g_rt.configured_sfx != (g_config.arwing64_sfx ? 1 : 0)) arwing64_refresh();
-  if (g_config.arwing64_enabled && !g_rt.refreshed_for_enabled) arwing64_refresh();
-  if (!g_config.arwing64_enabled && g_rt.mesh) arwing64_refresh();
+  if (strcmp(g_rt.configured_rom, g_starfox_settings.arwing64_rom_path) ||
+      g_rt.configured_sfx != (g_starfox_settings.arwing64_sfx ? 1 : 0)) arwing64_refresh();
+  if (g_starfox_settings.arwing64_enabled && !g_rt.refreshed_for_enabled) arwing64_refresh();
+  if (!g_starfox_settings.arwing64_enabled && g_rt.mesh) arwing64_refresh();
   return g_rt.stats.status == kArwing64_Active && g_rt.mesh != NULL &&
          g_snes != NULL;
 }
 
 int arwing64_wants_enhanced_frame(void) {
-  return g_config.arwing64_enabled ? 1 : 0;
+  return g_starfox_settings.arwing64_enabled ? 1 : 0;
 }
 
 /* ---- guest state ---------------------------------------------------------- */
@@ -446,7 +447,7 @@ void arwing64_read_guest_state(Arwing64GuestState *out) {
 }
 
 void arwing64_post_frame(void) {
-  if (!g_config.arwing64_enabled) return;
+  if (!g_starfox_settings.arwing64_enabled) return;
   Arwing64GuestState g;
   arwing64_read_guest_state(&g);
   arwing64_audio_frame(g.rolling, (g.gameflags2 & 8) != 0 && (g.gameflags & 0xc0) == 0);
@@ -581,7 +582,7 @@ uint32_t arwing64_draw_shot(uint8_t *pixels, size_t pitch, int width, int height
   draw.projection.near_z = kNearZ;
   draw.target = pixels; draw.target_pitch = pitch;
   draw.target_width = width; draw.target_height = height;
-  draw.supersample = g_config.arwing64_supersample;
+  draw.supersample = g_starfox_settings.arwing64_supersample;
   draw.flip_winding = 1;
   draw.transparent_black_target = transparent_black;
   return host_mesh_draw(&draw);
@@ -607,7 +608,7 @@ uint32_t arwing64_draw_player(uint8_t *pixels, size_t pitch, int width,
   float rot[9];
   ship_rotation(m_q15, rot);
   const float translation[3] = {(float)pose->x, (float)pose->y, (float)pose->z};
-  int supersample = g_config.arwing64_supersample;
+  int supersample = g_starfox_settings.arwing64_supersample;
   if (supersample < 1) supersample = 1;
   if (supersample > 4) supersample = 4;
 
@@ -727,7 +728,7 @@ int arwing64_debug_command(const char *args, Arwing64SendLine send_line) {
              "glow=%u shield=%u",
              arwing64_status_name(s->status),
              s->status_detail ? s->status_detail : "-",
-             g_config.arwing64_enabled ? 1 : 0,
+             g_starfox_settings.arwing64_enabled ? 1 : 0,
              s->frames_drawn, s->frames_skipped_cockpit, s->last_pixels,
              s->last_triangles, s->last_bbox[0], s->last_bbox[1],
              s->last_bbox[2], s->last_bbox[3], s->glow_draws, s->shield_draws);
