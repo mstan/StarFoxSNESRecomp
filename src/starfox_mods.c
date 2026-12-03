@@ -103,7 +103,6 @@ static int enable(void *ctx,int fi,int enabled) {
   switch (fi) {
   case kStarFoxModFeature_EnhancedWidescreen:
     g_starfox_settings.widescreen_extra = enabled ? 71 : 0;
-    g_starfox_settings.enhanced_renderer = enabled != 0;
     break;
   case kStarFoxModFeature_CrosshairColor:
     g_starfox_settings.crosshair_color =

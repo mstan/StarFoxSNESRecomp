@@ -1,6 +1,7 @@
 #include "starfox_settings.h"
 #include "desktop/config.h"
 #include "desktop/host_main.h"
+#include "execution_mode.h"
 #include "util.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -120,6 +121,9 @@ static const SnesConfigBinding bindings[] = {
 #undef B
 void StarFoxSettingsRegister(void) { ConfigSetBindings(bindings, sizeof(bindings)/sizeof(bindings[0])); }
 void StarFoxSettingsApply(void) {
+  /* Legacy config values cannot switch the named native/reference build. */
+  g_starfox_settings.enhanced_renderer =
+      snesrecomp_execution_optimized_allowed(snesrecomp_execution_policy());
   if (g_starfox_settings.crosshair_color >= kCrosshairColor_Count) g_starfox_settings.crosshair_color=0;
   g_config.display_perf_title = g_starfox_settings.show_fps;
   if (g_starfox_settings.arwing64_supersample < 1 || g_starfox_settings.arwing64_supersample > 4)
