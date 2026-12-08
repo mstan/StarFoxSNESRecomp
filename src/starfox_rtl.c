@@ -130,6 +130,8 @@ void StarFoxSaveStateExtra(SaveLoadInfo *sli) {
   extern int snes_frame_counter, g_interp_apu_driving;
   StarFoxExecutionState state = {0};
   uint32_t header[3] = {0x53465853u, 2, sizeof(state)}; /* SFXS */
+  if (RtlIsRollbackSave() && !RtlSpeculativeFrame())
+    StarFoxEnhancedSaveRunaheadHistory(g_cpu.master_cycles, snes_frame_counter);
   state.cpu = g_cpu;
   state.cpu.ram = NULL;
   state.next_vblank = s_next_vblank_master;
@@ -212,6 +214,7 @@ void StarFoxLoadStateExtra(SaveLoadInfo *sli, uint32_t version) {
 }
 
 void StarFoxStateLoaded(uint32_t version) {
+  extern int snes_frame_counter;
   (void)version;
   if (!s_extra_loaded) {
     /* Older states have no continuation. Reconstruct registers from the
@@ -238,6 +241,8 @@ void StarFoxStateLoaded(uint32_t version) {
   s_extra_loaded = false;
   s_restore_superfx_hud_colour = false;
   StarFoxEnhancedResetHistory();
+  if (RtlIsRollbackLoad() && RtlSpeculativeFrame())
+    StarFoxEnhancedRestoreRunaheadHistory(g_cpu.master_cycles, snes_frame_counter);
   arwing64_picture_reset();
   if (g_snes->cart->superfx) {
     SuperFx *fx = g_snes->cart->superfx;
@@ -493,6 +498,7 @@ static void starfox_clear_god_nuke_state(void) {
 }
 
 void StarFoxEnhancedPreFrame(uint32 inputs) {
+  StarFoxEnhancedPrepareSourceFrame();
   const uint32_t current = inputs & 0xfff;
   const uint32_t pressed = current & ~s_last_player_inputs;
   s_last_player_inputs = current;

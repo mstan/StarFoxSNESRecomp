@@ -5,7 +5,10 @@
 
 RtlEnhancedRenderResult
 StarFoxEnhancedRenderFrame(RtlEnhancedRendererFrame *frame);
+void StarFoxEnhancedPrepareSourceFrame(void);
 void StarFoxEnhancedLatchSourceFrame(void);
+void StarFoxEnhancedSaveRunaheadHistory(uint64_t master_clock, int frame);
+void StarFoxEnhancedRestoreRunaheadHistory(uint64_t master_clock, int frame);
 void StarFoxEnhancedResetHistory(void);
 
 #endif

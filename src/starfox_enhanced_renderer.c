@@ -200,6 +200,24 @@ typedef struct NativeRendererStats {
 
 static NativeSourceFrameSnapshot g_source_snapshot;
 static NativeSourceFrameSnapshot g_previous_source_snapshot;
+static NativeSourceFrameSnapshot g_pending_source_snapshot;
+static int g_pending_source;
+static int g_source_presentation_frame = -1;
+
+/* RenderObjects consumes the completed GETVIEW camera and object inputs.
+ * A host vblank can instead interrupt GETVIEW between its scratch matrices. */
+enum { kRetailRenderObjectsPc = 0x01ac1d };
+static SuperFx *g_source_hook_core;
+
+/* Run-ahead restores this immediate checkpoint after drawing its speculative
+ * picture. This is presentation history, not guest state or a file format. */
+static struct {
+  NativeSourceFrameSnapshot current, previous, pending;
+  uint64_t master_clock, semantic_hash;
+  int frame, presentation_frame, change_frame, period, pending_valid;
+  uint16_t alpha;
+  uint8_t interpolation_valid, valid;
+} g_runahead_source;
 static NativeRendererStats g_last_renderer_stats;
 static int g_last_render_width;
 static int g_last_render_height;
@@ -213,6 +231,10 @@ static uint8_t g_source_interpolation_valid;
 void StarFoxEnhancedResetHistory(void) {
   memset(&g_source_snapshot, 0, sizeof(g_source_snapshot));
   memset(&g_previous_source_snapshot, 0, sizeof(g_previous_source_snapshot));
+  memset(&g_pending_source_snapshot, 0, sizeof(g_pending_source_snapshot));
+  g_pending_source = 0;
+  g_source_presentation_frame = -1;
+  if (!RtlSpeculativeFrame()) g_runahead_source.valid = 0;
   g_source_interpolation_valid = 0;
   g_source_logic_change_frame = 0;
   g_source_logic_period_frames = 4;
@@ -301,6 +323,39 @@ static uint8_t gsu_byte(uint16_t address) {
 
 static int16_t wrap16_i64(int64_t value) {
   return (int16_t)(uint16_t)(uint64_t)value;
+}
+
+void StarFoxEnhancedSaveRunaheadHistory(uint64_t master_clock, int frame) {
+  g_runahead_source.current = g_source_snapshot;
+  g_runahead_source.previous = g_previous_source_snapshot;
+  g_runahead_source.pending = g_pending_source_snapshot;
+  g_runahead_source.master_clock = master_clock;
+  g_runahead_source.frame = frame;
+  g_runahead_source.presentation_frame = g_source_presentation_frame;
+  g_runahead_source.change_frame = g_source_logic_change_frame;
+  g_runahead_source.period = g_source_logic_period_frames;
+  g_runahead_source.pending_valid = g_pending_source;
+  g_runahead_source.alpha = g_last_pose_alpha_q8;
+  g_runahead_source.interpolation_valid = g_source_interpolation_valid;
+  g_runahead_source.semantic_hash = g_last_semantic_hash;
+  g_runahead_source.valid = 1;
+}
+
+void StarFoxEnhancedRestoreRunaheadHistory(uint64_t master_clock, int frame) {
+  if (!g_runahead_source.valid || g_runahead_source.master_clock != master_clock ||
+      g_runahead_source.frame != frame)
+    return;
+  g_source_snapshot = g_runahead_source.current;
+  g_previous_source_snapshot = g_runahead_source.previous;
+  g_pending_source_snapshot = g_runahead_source.pending;
+  g_source_presentation_frame = g_runahead_source.presentation_frame;
+  g_source_logic_change_frame = g_runahead_source.change_frame;
+  g_source_logic_period_frames = g_runahead_source.period;
+  g_pending_source = g_runahead_source.pending_valid;
+  g_last_pose_alpha_q8 = g_runahead_source.alpha;
+  g_source_interpolation_valid = g_runahead_source.interpolation_valid;
+  g_last_semantic_hash = g_runahead_source.semantic_hash;
+  g_runahead_source.valid = 0;
 }
 
 static int16_t add16(int16_t left, int16_t right) {
@@ -917,10 +972,9 @@ static void stabilize_source_view(NativeSourceFrameSnapshot *snapshot,
   snapshot->view_stabilized = 1;
 }
 
-void StarFoxEnhancedLatchSourceFrame(void) {
+static void capture_source_frame(void) {
   NativeSourceFrameSnapshot snapshot;
   Cart *cart = g_snes ? g_snes->cart : NULL;
-  starfox_enhanced_register_debug_commands();
   memset(&snapshot, 0, sizeof(snapshot));
 
   if ((!g_starfox_settings.enhanced_renderer && !arwing64_wants_enhanced_frame()) ||
@@ -970,23 +1024,63 @@ void StarFoxEnhancedLatchSourceFrame(void) {
     memset(&snapshot, 0, sizeof(snapshot));
     goto done;
   }
-  stabilize_source_view(&snapshot, &g_source_snapshot);
-  classify_source_snapshot_objects(&snapshot, cart);
   snapshot.valid = snapshot.active_count != 0;
-  update_source_interpolation_state(&snapshot, &g_source_snapshot);
 
 done:
-  if (!snapshot.valid)
+  g_pending_source_snapshot = snapshot;
+  g_pending_source = 1;
+}
+
+static void source_task_entry(SuperFx *fx, uint32_t pc, void *context) {
+  (void)pc;
+  (void)context;
+  if (fx == g_source_hook_core)
+    capture_source_frame();
+}
+
+void StarFoxEnhancedPrepareSourceFrame(void) {
+  Cart *cart = g_snes ? g_snes->cart : NULL;
+  SuperFx *fx = cart ? cart->superfx : NULL;
+  const bool enabled = fx && native_shape_overlay_enabled() &&
+      (g_starfox_settings.enhanced_renderer || arwing64_wants_enhanced_frame());
+  starfox_enhanced_register_debug_commands();
+  if (!enabled) {
+    if (fx && fx == g_source_hook_core)
+      superfx_set_pc_hook(fx, kRetailRenderObjectsPc, NULL, NULL);
+    g_source_hook_core = NULL;
+    StarFoxEnhancedResetHistory();
+    return;
+  }
+  if (g_source_hook_core != fx) StarFoxEnhancedResetHistory();
+  if (!superfx_set_pc_hook(fx, kRetailRenderObjectsPc, source_task_entry, NULL))
+    Die("Unable to observe the completed Star Fox world task");
+  g_source_hook_core = fx;
+}
+
+void StarFoxEnhancedLatchSourceFrame(void) {
+  extern int snes_frame_counter;
+  /* A discarded/speculative field may stage a complete task, but only the
+   * field requested for presentation advances the interpolation history. */
+  if (g_pending_source) {
+    NativeSourceFrameSnapshot snapshot = g_pending_source_snapshot;
+    Cart *cart = g_snes ? g_snes->cart : NULL;
+    if (snapshot.valid && cart) {
+      stabilize_source_view(&snapshot, &g_source_snapshot);
+      classify_source_snapshot_objects(&snapshot, cart);
+    }
     update_source_interpolation_state(&snapshot, &g_source_snapshot);
-  g_source_snapshot = snapshot;
-  g_last_semantic_hash = source_snapshot_hash(&g_source_snapshot);
+    g_source_snapshot = snapshot;
+    g_last_semantic_hash = source_snapshot_hash(&g_source_snapshot);
+    g_pending_source = 0;
+  }
+  g_source_presentation_frame = snes_frame_counter;
 }
 
 static bool source_snapshot_current(void) {
   if (!g_source_snapshot.valid)
     return false;
   extern int snes_frame_counter;
-  const int age = snes_frame_counter - g_source_snapshot.frame;
+  const int age = snes_frame_counter - g_source_presentation_frame;
   return age >= 0 && age <= 1;
 }
 
@@ -1814,6 +1908,8 @@ StarFoxEnhancedRenderFrame(RtlEnhancedRendererFrame *frame) {
                                     ram_byte(0x1f0d) != 0,
                                     gsu_word(kGsuMeters) ||
                                     ram_word(kRamScenePreset) == kScenePresetScramble);
+  /* Menu/cut transitions must not keep a preceding world's coherent sample. */
+  if (!wide_world) StarFoxEnhancedResetHistory();
   const bool gameplay_hud = gsu_word(kGsuMeters) != 0;
   int native_ppu_done = 0;
   if (wide_world) {
