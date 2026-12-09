@@ -13,4 +13,5 @@ const RtlGameInfo kStarFoxGameInfo = {
   .on_state_loaded = StarFoxStateLoaded,
   .minimum_state_version = 9,
   .snapshot_preflight = StarFoxSnapshotPreflight,
+  .owns_master_clock = true,
 };
