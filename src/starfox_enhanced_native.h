@@ -81,6 +81,15 @@ int StarFoxEnhancedDrawNativeShape(uint8_t *pixels, size_t pitch, int width,
                                    size_t rom_size, uint16_t shape_address,
                                    const StarFoxEnhancedNativeShapePose *pose,
                                    StarFoxEnhancedNativeShapeStats *stats);
+/* Same existing semantic raster, before CGRAM/brightness conversion. Overlay
+ * full palette indices into a caller-owned byte-per-pixel target; untouched
+ * pixels remain unchanged. Guest tile packing discards palette-bank bits as
+ * appropriate for its latched format, never reverse-maps a presented colour. */
+int StarFoxEnhancedDrawIndexedShape(uint8_t *pixels, size_t pitch, int width,
+                                     int height, const uint8_t *rom,
+                                     size_t rom_size, uint16_t shape_address,
+                                     const StarFoxEnhancedNativeShapePose *pose,
+                                     StarFoxEnhancedNativeShapeStats *stats);
 unsigned StarFoxEnhancedDrawProjectedText(uint8_t *pixels, size_t pitch,
                                           int width, int height,
                                           const uint8_t *rom, size_t rom_size,
