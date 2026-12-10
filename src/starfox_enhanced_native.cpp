@@ -3,6 +3,7 @@
 
 extern "C" {
 #include "common_rtl.h"
+#include "program_sources.h"
 #include "starfox_enhanced_renderer.h"
 #include "starfox_presentation.h"
 #include "snes/ppu.h"
@@ -42,6 +43,7 @@ using ShapeCacheKey = std::uint32_t;
 struct NativeShapeAssets {
   const std::uint8_t *rom_pointer{};
   std::size_t rom_size{};
+  std::uint64_t image_generation{};
   std::unique_ptr<starfox::assets::RomImage> rom;
   std::unique_ptr<starfox::assets::ShapeDecoder> decoder;
   std::unique_ptr<starfox::render::ScaledTextRenderer> text_renderer;
@@ -73,7 +75,9 @@ static starfox::assets::SymbolMap native_symbol_map() {
 static NativeShapeAssets &shape_assets_for_rom(const std::uint8_t *rom,
                                                std::size_t rom_size) {
   static NativeShapeAssets assets;
-  if (assets.rom_pointer == rom && assets.rom_size == rom_size && assets.rom &&
+  const auto image_generation = snes_loaded_image_generation();
+  if (assets.rom_pointer == rom && assets.rom_size == rom_size &&
+      assets.image_generation == image_generation && assets.rom &&
       assets.decoder) {
     return assets;
   }
@@ -82,6 +86,7 @@ static NativeShapeAssets &shape_assets_for_rom(const std::uint8_t *rom,
   assets = {};
   assets.rom_pointer = rom;
   assets.rom_size = rom_size;
+  assets.image_generation = image_generation;
   assets.rom = std::make_unique<starfox::assets::RomImage>(std::move(bytes));
   auto symbols = native_symbol_map();
   assets.decoder =
@@ -99,7 +104,8 @@ static const starfox::assets::Shape *cached_shape(NativeShapeAssets &assets,
                                                   std::uint16_t colour_pointer,
                                                   double source_depth,
                                                   bool shadow_shape,
-                                                  starfox::assets::ShapeHeader *base_header) {
+                                                  starfox::assets::ShapeHeader *base_header,
+                                                  std::uint16_t source_lod = 0) {
   if (!assets.decoder)
     return nullptr;
   const auto base_key =
@@ -113,7 +119,7 @@ static const starfox::assets::Shape *cached_shape(NativeShapeAssets &assets,
   }
   if (base_header)
     *base_header = base->second.header;
-  const auto selected = shadow_shape
+  const auto selected = source_lod ? source_lod : shadow_shape
                             ? base->second.header.shadow_pointer
                             : starfox::assets::ShapeDecoder::select_lod_pointer(
                                   base->second.header, source_depth);
@@ -824,15 +830,16 @@ extern "C" int StarFoxEnhancedComputeShapeMatrix(
   }
 }
 
-extern "C" int
-StarFoxEnhancedDrawNativeShape(uint8_t *pixels, size_t pitch, int width,
+static int draw_native_shape(uint8_t *pixels, size_t pitch, int width,
                                int height, const uint8_t *rom, size_t rom_size,
                                uint16_t shape_address,
                                const StarFoxEnhancedNativeShapePose *pose,
-                               StarFoxEnhancedNativeShapeStats *stats) {
+                                StarFoxEnhancedNativeShapeStats *stats,
+                                bool indexed) {
   if (stats)
     std::memset(stats, 0, sizeof(*stats));
-  if (!pixels || pitch < static_cast<std::size_t>(width) * 4u || width <= 0 ||
+  if (!pixels || width <= 0 ||
+      pitch < static_cast<std::size_t>(width) * (indexed ? 1u : 4u) ||
       height <= 0 || !rom || rom_size == 0 || !pose || shape_address == 0u)
     return 0;
 
@@ -944,6 +951,11 @@ StarFoxEnhancedDrawNativeShape(uint8_t *pixels, size_t pitch, int width,
         const auto colour = shape_frame.get(x, y);
         if (colour == 0u)
           continue;
+        if (indexed) {
+          row[x] = colour;
+          visible++;
+          continue;
+        }
         const auto cgram =
             StarFoxPresentationPpu() ? StarFoxPresentationPpu()->cgram[colour] : static_cast<std::uint16_t>(0);
         const std::uint8_t r = static_cast<std::uint8_t>(
@@ -972,4 +984,37 @@ StarFoxEnhancedDrawNativeShape(uint8_t *pixels, size_t pitch, int width,
       stats->decode_failures++;
     return 0;
   }
+}
+
+extern "C" int StarFoxEnhancedDrawNativeShape(
+    uint8_t *pixels, size_t pitch, int width, int height,
+    const uint8_t *rom, size_t rom_size, uint16_t shape_address,
+    const StarFoxEnhancedNativeShapePose *pose,
+    StarFoxEnhancedNativeShapeStats *stats) {
+  return draw_native_shape(pixels, pitch, width, height, rom, rom_size,
+                           shape_address, pose, stats, false);
+}
+
+extern "C" int StarFoxEnhancedDrawIndexedShape(
+    uint8_t *pixels, size_t pitch, int width, int height,
+    const uint8_t *rom, size_t rom_size, uint16_t shape_address,
+    const StarFoxEnhancedNativeShapePose *pose,
+    StarFoxEnhancedNativeShapeStats *stats) {
+  return draw_native_shape(pixels, pitch, width, height, rom, rom_size,
+                           shape_address, pose, stats, true);
+}
+
+extern "C" bool StarFoxEnhancedNativeRasterLookup(
+    void *context, const SuperFx *core, const SuperFxStarFoxObject *object,
+    SuperFxStarFoxRasterAssets *result) {
+  (void)context;
+  if (!core || !object || !result || !core->rom || !core->rom_size) return false;
+  try {
+    auto& assets=shape_assets_for_rom(core->rom,core->rom_size);
+    const auto* shape=cached_shape(assets,object->shape,object->colour_pointer,
+        object->z,false,nullptr,object->selected_shape);
+    if (!shape || !assets.rom) return false;
+    result->shape=shape;result->rom=assets.rom.get();
+    return true;
+  } catch (...) {return false;}
 }

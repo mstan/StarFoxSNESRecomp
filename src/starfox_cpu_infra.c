@@ -1,9 +1,10 @@
 #include "common_cpu_infra.h"
 #include "starfox_rtl.h"
+#include "starfox_enhanced_renderer.h"
 
 const RtlGameInfo kStarFoxGameInfo = {
   .title = "starfox",
-  .initialize = NULL,
+  .initialize = StarFoxNativeInitialize,
   .run_frame = &StarFoxRunFrame,
   .draw_ppu_frame = &StarFoxDrawPpuFrame,
   .enhanced_render_frame = &StarFoxEnhancedRenderFrame,

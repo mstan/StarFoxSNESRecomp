@@ -6,4 +6,4 @@
 	url = https://github.com/RetroPortingToolKit/recomp-ui.git
 [submodule "third_party/starfox-enhanced"]
 	path = third_party/starfox-enhanced
-	url = https://github.com/kandowontu2/starfox-enhanced.git
+	url = https://github.com/RetroPortingToolKit/starfox-enhanced.git
