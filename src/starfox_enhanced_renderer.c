@@ -10,6 +10,7 @@
 #include "snes/snes.h"
 #include "snes/superfx.h"
 #include "starfox_enhanced_native.h"
+#include "starfox_native_program.h"
 #include "mods/arwing64/arwing64.h"
 #include "mods/arwing64/arwing64_picture.h"
 
@@ -308,6 +309,21 @@ static uint16_t gsu_word_from(const SuperFx *fx, uint16_t address) {
 
 static SuperFx *current_superfx(void) {
   return g_snes && g_snes->cart ? g_snes->cart->superfx : NULL;
+}
+
+static SuperFxStarFoxRaster g_native_raster = {
+  .lookup = StarFoxEnhancedNativeRasterLookup,
+};
+static SuperFxStarFoxProvider g_native_provider = {
+  .program = &kStarFoxNativeProgram,
+  .object_service = superfx_starfox_raster_object,
+  .context = &g_native_raster,
+};
+
+void StarFoxNativeInitialize(void) {
+  SuperFx *fx=current_superfx();
+  if (fx) superfx_set_semantic_provider(fx,0x01ac1d,
+      superfx_starfox_render_provider,&g_native_provider);
 }
 
 static uint16_t gsu_word(uint16_t address) {
@@ -1039,6 +1055,8 @@ static void source_task_entry(SuperFx *fx, uint32_t pc, void *context) {
 }
 
 void StarFoxEnhancedPrepareSourceFrame(void) {
+  // Semantic ownership is mandatory independently of elective presentation.
+  StarFoxNativeInitialize();
   Cart *cart = g_snes ? g_snes->cart : NULL;
   SuperFx *fx = cart ? cart->superfx : NULL;
   const bool enabled = fx && native_shape_overlay_enabled() &&
@@ -1607,12 +1625,20 @@ static void debug_send_comms(DebugServerGameSendLine send_line) {
 }
 
 static void debug_send_render_stats(DebugServerGameSendLine send_line) {
+  uint64_t native_declined=0,object_declined=0;
+  for (unsigned i=1;i<kSuperFxStarFoxDeclineCount;++i)
+    native_declined+=g_native_provider.declined[i];
+  for (unsigned i=1;i<kSuperFxRasterDeclineCount;++i)
+    object_declined+=g_native_raster.declined[i];
   debug_sendf(send_line,
               "render_stats active=%u draw_order=%u candidates=%u "
               "rendered=%u particles=%u invalid=%u culled=%u text=%u "
               "scaled=%u pixels=%u decode=%u vertices=%u faces=%u "
               "cockpit_pixels=%u comms_pixels=%u meter_pixels=%u "
-              "declined_ppu=%u native_ready=%u native_suppressed=%u",
+              "declined_ppu=%u native_ready=%u native_suppressed=%u "
+              "native_attempted=%llu native_submitted=%llu native_authoritative=%llu "
+              "native_replay=%llu native_declined=%llu native_last_decline=%u "
+              "native_object_declined=%llu native_object_last=%u",
               g_source_snapshot.active_count, g_source_snapshot.draw_count,
               g_last_renderer_stats.candidates, g_last_renderer_stats.drawn,
               g_source_snapshot.unsupported_particle,
@@ -1628,7 +1654,13 @@ static void debug_send_render_stats(DebugServerGameSendLine send_line) {
               g_last_renderer_stats.meter_pixels,
               g_last_renderer_stats.declined_native_ppu,
               g_last_renderer_stats.native_world_ready,
-              g_last_renderer_stats.native_world_suppressed);
+              g_last_renderer_stats.native_world_suppressed,
+              (unsigned long long)g_native_provider.attempted,
+              (unsigned long long)g_native_provider.submitted,
+              (unsigned long long)g_native_provider.authoritative_submitted,
+              (unsigned long long)g_native_provider.replay_submitted,
+              (unsigned long long)native_declined,(unsigned)g_native_provider.last_decline,
+              (unsigned long long)object_declined,(unsigned)g_native_raster.last_decline);
 }
 
 static int starfox_enhanced_debug_command(const char *cmd, const char *args,

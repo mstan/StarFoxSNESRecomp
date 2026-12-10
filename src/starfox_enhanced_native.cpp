@@ -104,7 +104,8 @@ static const starfox::assets::Shape *cached_shape(NativeShapeAssets &assets,
                                                   std::uint16_t colour_pointer,
                                                   double source_depth,
                                                   bool shadow_shape,
-                                                  starfox::assets::ShapeHeader *base_header) {
+                                                  starfox::assets::ShapeHeader *base_header,
+                                                  std::uint16_t source_lod = 0) {
   if (!assets.decoder)
     return nullptr;
   const auto base_key =
@@ -118,7 +119,7 @@ static const starfox::assets::Shape *cached_shape(NativeShapeAssets &assets,
   }
   if (base_header)
     *base_header = base->second.header;
-  const auto selected = shadow_shape
+  const auto selected = source_lod ? source_lod : shadow_shape
                             ? base->second.header.shadow_pointer
                             : starfox::assets::ShapeDecoder::select_lod_pointer(
                                   base->second.header, source_depth);
@@ -1001,4 +1002,19 @@ extern "C" int StarFoxEnhancedDrawIndexedShape(
     StarFoxEnhancedNativeShapeStats *stats) {
   return draw_native_shape(pixels, pitch, width, height, rom, rom_size,
                            shape_address, pose, stats, true);
+}
+
+extern "C" bool StarFoxEnhancedNativeRasterLookup(
+    void *context, const SuperFx *core, const SuperFxStarFoxObject *object,
+    SuperFxStarFoxRasterAssets *result) {
+  (void)context;
+  if (!core || !object || !result || !core->rom || !core->rom_size) return false;
+  try {
+    auto& assets=shape_assets_for_rom(core->rom,core->rom_size);
+    const auto* shape=cached_shape(assets,object->shape,object->colour_pointer,
+        object->z,false,nullptr,object->selected_shape);
+    if (!shape || !assets.rom) return false;
+    result->shape=shape;result->rom=assets.rom.get();
+    return true;
+  } catch (...) {return false;}
 }

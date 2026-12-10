@@ -7,6 +7,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#include "snes/superfx_starfox_raster.h"
 
 typedef struct StarFoxEnhancedNativeShapePose {
   double x;
@@ -54,6 +55,10 @@ typedef struct StarFoxEnhancedNativeShapeStats {
   unsigned decoded_faces;
   uint16_t selected_lod;
 } StarFoxEnhancedNativeShapeStats;
+
+bool StarFoxEnhancedNativeRasterLookup(
+    void *context, const SuperFx *core, const SuperFxStarFoxObject *object,
+    SuperFxStarFoxRasterAssets *assets);
 
 int StarFoxEnhancedDrawNativePpuLayers(uint8_t *pixels, size_t pitch, int width,
                                        int height, uint16_t widescreen_extra,
