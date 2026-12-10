@@ -7,7 +7,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#include "snes/superfx_starfox_raster.h"
+#include "gsu/superfx_starfox_raster.h"
 
 typedef struct StarFoxEnhancedNativeShapePose {
   double x;

@@ -1,6 +1,6 @@
 #ifndef STARFOX_NATIVE_PROGRAM_H
 #define STARFOX_NATIVE_PROGRAM_H
-#include "snes/superfx_starfox_render.h"
+#include "gsu/superfx_starfox_render.h"
 
 /* Bounded retail GSU PROGRAM identities only. Geometry, palettes, tables,
  * loaded-image data and RAM remain writable runtime inputs. Low command

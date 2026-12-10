@@ -16,7 +16,7 @@ set(STARFOX_REFERENCE_SOURCES
 )
 add_library(StarFoxEnhancedNativeRenderer OBJECT
   src/starfox_enhanced_native.cpp
-  "${SNESRECOMP_ROOT}/runner/src/snes/superfx_starfox_raster.cpp"
+  src/gsu/superfx_starfox_raster.cpp
   ${STARFOX_REFERENCE_SOURCES})
 target_include_directories(StarFoxEnhancedNativeRenderer PRIVATE
   ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/recomp ${CMAKE_SOURCE_DIR}/third_party
@@ -32,6 +32,16 @@ endif()
 snesrecomp_add_game(StarFoxSNESRecomp TIER2
   SOURCES
   src/gen_stubs.c
+  # Star Fox retail program bodies and timing tables use the generic GSU seam.
+  src/gsu/superfx_semantic_timing.c
+  src/gsu/superfx_starfox_aux.c
+  src/gsu/superfx_starfox_clip3d.c
+  src/gsu/superfx_starfox_clip_attr.c
+  src/gsu/superfx_starfox_dots.c
+  src/gsu/superfx_starfox_geometry.c
+  src/gsu/superfx_starfox_hud.c
+  src/gsu/superfx_starfox_material.c
+  src/gsu/superfx_starfox_render.c
   src/main.c
   src/starfox_enhanced_renderer.c
   src/starfox_presentation.c
