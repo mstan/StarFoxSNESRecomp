@@ -108,9 +108,10 @@ static bool window_mode(unsigned mode, bool inside) {
   return mode == 3 || (mode == 1 && !inside) || (mode == 2 && inside);
 }
 
-bool StarFoxPresentationApplyPixelEffects(uint8_t pixel[4], int x, int y,
-                                         int width, unsigned layer) {
-  if (!g_presentation_ppu_valid || width <= 0 || y < 0 || y >= 224)
+/* wx is the hardware column (0..255) whose window state applies. */
+static bool apply_pixel_effects(uint8_t pixel[4], int wx, int y,
+                                unsigned layer) {
+  if (!g_presentation_ppu_valid || y < 0 || y >= 224)
     return true;
   int effect_y = y;
   if (g_last_visible >= 0) {
@@ -124,10 +125,6 @@ bool StarFoxPresentationApplyPixelEffects(uint8_t pixel[4], int x, int y,
   bool fixed_math = layer < 6 && (e->math & (1u << layer)) &&
                     !((e->color & 2) && e->sub);
   if (!masked && !(e->color >> 6) && !fixed_math) return true;
-  // The expanded world replaces the 224-pixel Super FX viewport, whose
-  // hardware coordinates start at 16. Do not expand its unused side borders
-  // into strips of scenery exempt from a full-world fade.
-  int wx = width == 256 ? x : 16 + x * 224 / width;
   if (masked && window_inside(e, wx, window_layer)) return false;
   bool color_window = window_inside(e, wx, 5);
   if (window_mode(e->color >> 6, color_window))
@@ -148,6 +145,30 @@ bool StarFoxPresentationApplyPixelEffects(uint8_t pixel[4], int x, int y,
     pixel[channel] = (uint8_t)value;
   }
   return true;
+}
+
+bool StarFoxPresentationApplyPixelEffects(uint8_t pixel[4], int x, int y,
+                                         int width, unsigned layer) {
+  if (width <= 0)
+    return true;
+  // The native picture replaces the 224-pixel Super FX viewport (hardware
+  // columns 16..239). A wide picture maps its columns over that viewport.
+  // At 256 columns the native world is 1:1 with the hardware, but it also
+  // fills the 16-pixel side guards that are black in the stock picture.
+  // Those take the window state of the nearest viewport column: an effect
+  // spanning the viewport (fade, flash, respawn card) covers them, a window
+  // over part of the viewport keeps masking exactly that part.
+  int wx;
+  if (width == 256)
+    wx = x < 16 ? 16 : x > 239 ? 239 : x;
+  else
+    wx = 16 + x * 224 / width;
+  return apply_pixel_effects(pixel, wx, y, layer);
+}
+
+bool StarFoxPresentationApplyStockPixelEffects(uint8_t pixel[4], int x, int y,
+                                              unsigned layer) {
+  return apply_pixel_effects(pixel, x, y, layer);
 }
 
 void StarFoxPresentationApplyWorldEffects(uint8_t *pixels, size_t pitch,
