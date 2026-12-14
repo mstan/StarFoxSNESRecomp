@@ -152,11 +152,18 @@ bool StarFoxPresentationApplyPixelEffects(uint8_t pixel[4], int x, int y,
   if (width <= 0)
     return true;
   // The native picture replaces the 224-pixel Super FX viewport (hardware
-  // columns 16..239) at every output width, 256 included: there it also
+  // columns 16..239). A wide picture maps its columns over that viewport.
+  // At 256 columns the native world is 1:1 with the hardware, but it also
   // fills the 16-pixel side guards that are black in the stock picture.
-  // Map its columns over that viewport, never 1:1, so the guards do not
-  // become strips of scenery exempt from a full-world fade or flash.
-  return apply_pixel_effects(pixel, 16 + x * 224 / width, y, layer);
+  // Those take the window state of the nearest viewport column: an effect
+  // spanning the viewport (fade, flash, respawn card) covers them, a window
+  // over part of the viewport keeps masking exactly that part.
+  int wx;
+  if (width == 256)
+    wx = x < 16 ? 16 : x > 239 ? 239 : x;
+  else
+    wx = 16 + x * 224 / width;
+  return apply_pixel_effects(pixel, wx, y, layer);
 }
 
 bool StarFoxPresentationApplyStockPixelEffects(uint8_t pixel[4], int x, int y,

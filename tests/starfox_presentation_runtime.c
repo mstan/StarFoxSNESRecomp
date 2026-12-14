@@ -117,6 +117,16 @@ int main(void) {
     assert(StarFoxPresentationApplyStockPixelEffects(world, x, 112, 1));
     assert(world[0] == 255 && world[1] == 255 && world[2] == 255);
   }
+  // A window over part of the viewport keeps masking exactly that part: it
+  // reaches only the guard it touches, and inner columns stay 1:1.
+  ppu.window2right = 100;
+  scanout(&ppu, 2, 15);
+  const int faded[][2] = {{0, 1}, {16, 1}, {100, 1}, {101, 0}, {255, 0}};
+  for (size_t i = 0; i < sizeof(faded) / sizeof(faded[0]); i++) {
+    memset(world, 255, sizeof(world));
+    assert(StarFoxPresentationApplyPixelEffects(world, faded[i][0], 112, 256, 1));
+    assert((world[0] == 0) == (faded[i][1] != 0));
+  }
   // BG1 window clipping is independent of OBJ lettering and colour math.
   ppu.cgadsub = 0; ppu.windowsel = 2; ppu.screenWindowed[0] = 1;
   ppu.window1left = 64; ppu.window1right = 192;

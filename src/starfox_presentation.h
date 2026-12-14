@@ -15,8 +15,9 @@ bool StarFoxPresentationIsWideWorld(bool source_current, bool controls,
                                     bool flight_scene);
 /* BG1..BG4=0..3, math-enabled OBJ palettes=4, backdrop=5, other OBJ=6.
  * Returns false for a masked layer; pixels are BGRA before brightness.
- * x is a column of the native picture, `width` columns wide (256 included),
- * which spans the original Super FX viewport. */
+ * x is a column of the native picture, `width` columns wide, which replaces
+ * the original Super FX viewport; at 256 its side guards follow the nearest
+ * viewport column. */
 bool StarFoxPresentationApplyPixelEffects(uint8_t pixel[4], int x, int y,
                                          int width, unsigned layer);
 /* The same effects for a pixel of the stock 256-column picture: x is the

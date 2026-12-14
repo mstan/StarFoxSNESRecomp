@@ -66,13 +66,14 @@ Native BG layers and SF64 overlays obey fixed-colour addition/subtraction and
 main-screen windows before the final brightness pass. The respawn card uses
 white subtraction to hide the world while leaving its OBJ lettering visible;
 the compositor retains the highest-priority OBJ layer for that lettering.
-Native-picture windows map across the original 224-pixel world viewport,
-excluding its unused side borders, at every output width. That includes 256
-columns (`DisplayMode = Off`): the native world also fills the 16-pixel side
-guards that are black in the stock picture, so a window spanning the whole
-viewport (fades, flashes, the respawn card) covers them too, while a window
-over part of the viewport stays over that part. Stock-picture overlays use
-hardware columns. Authentic SF64 overlays remain inside that viewport.
+Wide windows map across the original 224-pixel world viewport, excluding its
+unused side borders. At 256 columns (`DisplayMode = Off`) the native world is
+1:1 with the hardware but also fills the 16-pixel side guards that are black
+in the stock picture; each guard takes the window state of the nearest
+viewport column, so an effect spanning the viewport (fades, flashes, the
+respawn card) covers it, while a window over part of the viewport keeps
+masking exactly that part. Stock-picture overlays use hardware columns.
+Authentic SF64 overlays remain inside that viewport.
 Blending with an active secondary plane still needs separate effect coverage.
 
 The native shape pass uses a transparent scratch buffer. The PPU compositor
