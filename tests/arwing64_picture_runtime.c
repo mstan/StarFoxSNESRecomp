@@ -18,9 +18,9 @@ int arwing64_active(void) { return enabled; }
 uint64_t snes_mod_audio_reset_generation(void) { return generation; }
 static unsigned shots_drawn;
 static int hidden_world;
-bool StarFoxPresentationApplyPixelEffects(uint8_t pixel[4], int x, int y,
-                                         int width, unsigned layer) {
-  (void)x; (void)y; (void)width; (void)layer;
+bool StarFoxPresentationApplyStockPixelEffects(uint8_t pixel[4], int x, int y,
+                                              unsigned layer) {
+  (void)x; (void)y; (void)layer;
   if (hidden_world) pixel[0] = pixel[1] = pixel[2] = 0;
   return true; // Actual colour math is covered by starfox_presentation_runtime.c.
 }

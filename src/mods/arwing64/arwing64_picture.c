@@ -280,12 +280,12 @@ unsigned arwing64_picture_draw(uint8_t *pixels, size_t pitch, int width, int hei
           uint8_t brightest[4] = {255, 255, 255, 255};
           /* A fully hidden world contributes no overlay. Preserve the stock
            * OBJ lettering instead of painting an opaque black ship over it. */
-          cover = !StarFoxPresentationApplyPixelEffects(brightest,
-                                                       x - (int)extra, y, 256, 0);
+          cover = !StarFoxPresentationApplyStockPixelEffects(brightest,
+                                                       x - (int)extra, y, 0);
           cover |= !(brightest[0] | brightest[1] | brightest[2]);
           if (!cover)
-            cover = !StarFoxPresentationApplyPixelEffects((uint8_t *)&dst[x],
-                                                         x - (int)extra, y, 256, 0);
+            cover = !StarFoxPresentationApplyStockPixelEffects((uint8_t *)&dst[x],
+                                                         x - (int)extra, y, 0);
         }
         if (cover) dst[x] = before_overlay[y * width + x];
       }

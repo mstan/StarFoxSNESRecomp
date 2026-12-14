@@ -106,6 +106,17 @@ int main(void) {
     assert(StarFoxPresentationApplyPixelEffects(world, x, 112, 800, 1));
     assert(world[0] == 0 && world[1] == 0 && world[2] == 0);
   }
+  // A 256-column native picture (DisplayMode Off) also fills the stock side
+  // guards; a whole-viewport fade must reach them. The stock picture keeps
+  // its guard columns outside the window.
+  for (int x = 0; x < 256; x += 255) {
+    memset(world, 255, sizeof(world));
+    assert(StarFoxPresentationApplyPixelEffects(world, x, 112, 256, 1));
+    assert(world[0] == 0 && world[1] == 0 && world[2] == 0);
+    memset(world, 255, sizeof(world));
+    assert(StarFoxPresentationApplyStockPixelEffects(world, x, 112, 1));
+    assert(world[0] == 255 && world[1] == 255 && world[2] == 255);
+  }
   // BG1 window clipping is independent of OBJ lettering and colour math.
   ppu.cgadsub = 0; ppu.windowsel = 2; ppu.screenWindowed[0] = 1;
   ppu.window1left = 64; ppu.window1right = 192;
