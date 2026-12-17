@@ -1,4 +1,5 @@
 #include "sf64_rom.h"
+#include <recomp_compression.h>
 
 #include "sha1.h"
 
@@ -164,45 +165,21 @@ int sf64_rom_file_entry(const Sf64Rom *rom, uint32_t index,
 
 int sf64_mio0_decode(const uint8_t *src, size_t src_size, uint8_t **out,
                      size_t *out_size) {
-  if (!src || src_size < 16 || !out || !out_size) return 0;
-  if (memcmp(src, "MIO0", 4) != 0) return 0;
-  const uint32_t dest_size = sf64_be32(src + 4);
-  const uint32_t comp_off = sf64_be32(src + 8);
-  const uint32_t raw_off = sf64_be32(src + 12);
-  if (dest_size == 0 || dest_size > (64u << 20) || comp_off > src_size ||
-      raw_off > src_size || comp_off < 16)
+  if (!src || !out || !out_size) return 0;
+  rcc_buffer decoded;
+  if (rcc_decode_v1(RCC_MIO0, src, src_size, 64u << 20, SIZE_MAX,
+                    RCC_MIO0_BYTE_FLAGS | RCC_CLIP_LAST_MATCH, &decoded) != RCC_OK)
     return 0;
-  uint8_t *dst = (uint8_t *)malloc(dest_size);
-  if (!dst) return 0;
-  size_t bit_idx = 0, comp_idx = comp_off, raw_idx = raw_off, out_idx = 0;
-  const size_t layout_bits = (comp_off - 16) * 8u;
-  while (out_idx < dest_size) {
-    if (bit_idx >= layout_bits) goto bad;
-    const int bit = (src[16 + bit_idx / 8] >> (7 - (bit_idx % 8))) & 1;
-    bit_idx++;
-    if (bit) {
-      if (raw_idx >= src_size) goto bad;
-      dst[out_idx++] = src[raw_idx++];
-    } else {
-      if (comp_idx + 1 >= src_size) goto bad;
-      const uint8_t b0 = src[comp_idx], b1 = src[comp_idx + 1];
-      comp_idx += 2;
-      const uint32_t length = ((b0 & 0xF0u) >> 4) + 3u;
-      const uint32_t offset = (((uint32_t)(b0 & 0x0Fu) << 8) | b1) + 1u;
-      if (offset > out_idx) goto bad;
-      for (uint32_t i = 0; i < length; i++) {
-        if (out_idx >= dest_size) break;
-        dst[out_idx] = dst[out_idx - offset];
-        out_idx++;
-      }
-    }
+
+  /* Both raw and compressed entries are freed by the same importer. */
+  uint8_t *copy = (uint8_t *)malloc(decoded.size);
+  if (copy) {
+    memcpy(copy, decoded.data, decoded.size);
+    *out = copy;
+    *out_size = decoded.size;
   }
-  *out = dst;
-  *out_size = dest_size;
-  return 1;
-bad:
-  free(dst);
-  return 0;
+  rcc_release_v1(&decoded);
+  return copy != NULL;
 }
 
 int sf64_rom_read_file(const Sf64Rom *rom, uint32_t index, uint8_t **out,

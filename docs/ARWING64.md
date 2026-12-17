@@ -95,6 +95,10 @@ and mission exit stops the engine loop. The mod does not write WRAM.
 
 ## Development and verification
 
+Install stable Rust and Cargo on the build host. The pinned SNES engine
+links its MIO0 decoder into both the game and the developer extractor.
+The player needs only the compiled program and the original images.
+
 Build `StarFoxSNESRecomp` and `arwing64_tool` with native MinGW executables from
 PowerShell. Do not regenerate or edit `src/gen` for this feature.
 

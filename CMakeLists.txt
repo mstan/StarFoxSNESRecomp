@@ -29,7 +29,16 @@ if(NOT MSVC)
 endif()
 
 
-snesrecomp_add_game(StarFoxSNESRecomp TIER2
+set(ARWING_IMPORT_SOURCES
+  src/mods/arwing64/sf64_audio_render.c
+  src/mods/arwing64/arwing64_extract.c
+  src/mods/arwing64/sf64_assets.c
+  src/mods/arwing64/sf64_rom.c
+  src/mods/arwing64/sha1.c)
+snesrecomp_add_mesh_importer(arwing64_tool tools/arwing64_tool.c ${ARWING_IMPORT_SOURCES})
+target_include_directories(arwing64_tool PRIVATE src/mods/arwing64)
+
+snesrecomp_add_game(StarFoxSNESRecomp TIER2 COMPRESSION
   SOURCES
   src/gen_stubs.c
   # Star Fox retail program bodies and timing tables use the generic GSU seam.
@@ -52,11 +61,7 @@ snesrecomp_add_game(StarFoxSNESRecomp TIER2
   src/mods/arwing64/arwing64.c
   src/mods/arwing64/arwing64_picture.c
   src/mods/arwing64/arwing64_audio.c
-  src/mods/arwing64/sf64_audio_render.c
-  src/mods/arwing64/arwing64_extract.c
-  src/mods/arwing64/sf64_assets.c
-  src/mods/arwing64/sf64_rom.c
-  src/mods/arwing64/sha1.c
+  ${ARWING_IMPORT_SOURCES}
   $<TARGET_OBJECTS:StarFoxEnhancedNativeRenderer>
   src/starfox_settings.c
   INCLUDE_DIRECTORIES third_party src/mods/arwing64 third_party/stb
