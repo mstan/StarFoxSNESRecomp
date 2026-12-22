@@ -33,7 +33,7 @@ int main(int argc,char **argv) {
     .expected_sha256_hex=SNESRECOMP_ROM_EXPECTED_SHA256,.expected_crc32_hex=SNESRECOMP_ROM_EXPECTED_CRC32,
     .game_id="starfox-us",.build_version=SNESRECOMP_BUILD_VERSION,.env_prefix="SF",
     .sram_path="saves/starfox.srm",.game_info=&kStarFoxGameInfo,.num_players=1,.debug_port=4381,
-    .widescreen_supported=1,.state_menu_hotkeys=1,.rewind_settings=1,.in_game_launcher=1,
+    .widescreen_supported=1,.rewind_settings=1,.in_game_launcher=1,
     .native_widescreen=0,.create_spc_player=StarFoxSpcPlayer_Create,
     .after_config=StarFoxSettingsApply,.prepare_frame=prepare,.presentation_hz=rate,
     .window_base_width=base_width,.compute_viewport=viewport,
